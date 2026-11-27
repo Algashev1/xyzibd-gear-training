@@ -1,0 +1,15 @@
+/.venv/
+/datasets/
+/downloads/
+/runs/
+/qa/
+__pycache__/
+*.py[cod]
+*.pt
+*.onnx
+*.engine
+*.cache
+*.tmp
+.idea/
+.vscode/
+.DS_Store
