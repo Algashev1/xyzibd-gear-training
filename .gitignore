@@ -1,8 +1,12 @@
-/.venv/
+﻿/.venv/
 /datasets/
 /downloads/
 /runs/
+/runs_hr/
+/runs_hr_amodal/
+/runs_hr_amodal_m/
 /qa/
+/.tmp/
 __pycache__/
 *.py[cod]
 *.pt
@@ -13,3 +17,5 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+!models/
+!models/*.pt
