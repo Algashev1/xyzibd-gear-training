@@ -1,4 +1,4 @@
-﻿"""Improved pose training for the synthetic gear dataset (standard keypoint loss).
+"""Improved pose training for the synthetic gear dataset (standard keypoint loss).
 
 Adds: higher input resolution, mild geometric augmentation, optional larger backbone.
 """
@@ -39,7 +39,19 @@ def main():
     parser.add_argument("--translate", type=float, default=0.08)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--amp", action="store_true")
+    parser.add_argument("--resume", type=Path, help="continue an interrupted run from its last.pt")
     args = parser.parse_args()
+
+    torch.set_num_threads(6)
+    cv2.setNumThreads(1)
+    if args.resume:
+        model = YOLO(str(args.resume))
+        if model.task != "pose":
+            raise ValueError(f"The checkpoint task is {model.task}, expected pose")
+        print(f"Resuming pose from {args.resume}", flush=True)
+        model.train(resume=str(args.resume), device=device_for(args.device), workers=args.workers)
+        print(f"run: {model.trainer.save_dir}", flush=True)
+        return
 
     config_path = args.data / "pose" / "data.yaml"
     configuration = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -68,5 +80,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 

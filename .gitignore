@@ -5,6 +5,7 @@
 /runs_hr/
 /runs_hr_amodal/
 /runs_hr_amodal_m/
+/runs_mixed/
 /qa/
 /.tmp/
 __pycache__/
@@ -19,3 +20,4 @@ __pycache__/
 .DS_Store
 !models/
 !models/*.pt
+
