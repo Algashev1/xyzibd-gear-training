@@ -1,6 +1,7 @@
 ﻿/.venv/
 /datasets/
 /datasets_v2/
+/datasets_parts/
 /downloads/
 /runs/
 /runs_hr/
@@ -9,6 +10,7 @@
 /runs_mixed/
 /runs_v2/
 /runs_v2_m/
+/runs/parts/
 /qa/
 /.tmp/
 __pycache__/
@@ -23,6 +25,7 @@ __pycache__/
 .DS_Store
 !models/
 !models/*.pt
+
 
 
 
