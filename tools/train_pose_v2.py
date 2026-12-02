@@ -38,6 +38,8 @@ def main():
     parser.add_argument("--scale", type=float, default=0.25)
     parser.add_argument("--translate", type=float, default=0.08)
     parser.add_argument("--seed", type=int, default=17)
+    parser.add_argument("--lr0", type=float, default=0.01)
+    parser.add_argument("--patience", type=int, default=100)
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--resume", type=Path, help="continue an interrupted run from its last.pt")
     args = parser.parse_args()
@@ -54,6 +56,8 @@ def main():
         return
 
     config_path = args.data / "pose" / "data.yaml"
+    if not config_path.is_file():
+        config_path = args.data / "data.yaml"
     configuration = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     if configuration.get("kpt_shape") != [16, 3]:
         raise ValueError("The pose configuration must have kpt_shape: [16, 3]")
@@ -69,17 +73,20 @@ def main():
     model.train(data=str(config_path), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
                 workers=args.workers, device=device_for(args.device),
                 amp=args.amp and args.device != "cpu", seed=args.seed, plots=False,
+                lr0=args.lr0, patience=args.patience,
                 project=str(args.out / "pose"), name=args.name, exist_ok=False,
                 fliplr=0., flipud=0., hsv_h=0., hsv_s=0., mosaic=0., mixup=0.,
                 scale=args.scale, translate=args.translate, degrees=args.degrees)
     print(f"run: {model.trainer.save_dir} elapsed {time.perf_counter() - start:.1f}s", flush=True)
     summary = dict(weights=str(model.trainer.best), save_dir=str(model.trainer.save_dir),
                    args={key: (str(value) if isinstance(value, Path) else value) for key, value in vars(args).items() if key != "data"})
-    (args.out / "pose" / args.name / "run_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (Path(model.trainer.save_dir) / "run_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
     main()
+
+
 
 
 

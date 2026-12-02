@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--project", type=Path, default=ROOT / "runs" / "parts")
     parser.add_argument("--name", default="y11s_512")
     parser.add_argument("--cache", default=None, help="ram, disk or empty")
+    parser.add_argument("--lr0", type=float, default=0.01)
+    parser.add_argument("--patience", type=int, default=20)
     args = parser.parse_args()
 
     weights = ROOT / "downloads" / args.model
@@ -33,7 +35,7 @@ def main():
     model.train(data=str(args.data), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
                 workers=args.workers, device=args.device, amp=True, seed=17,
                 project=str(args.project), name=args.name, exist_ok=False,
-                patience=20, close_mosaic=10, fliplr=0.5, flipud=0.5, mosaic=1.0,
+                patience=args.patience, close_mosaic=10, lr0=args.lr0, fliplr=0.5, flipud=0.5, mosaic=1.0,
                 cache=args.cache if args.cache else False, plots=True)
     print(f"run: {model.trainer.save_dir} elapsed {time.perf_counter() - start:.1f}s", flush=True)
     summary = dict(save_dir=str(model.trainer.save_dir), best=str(model.trainer.best),
@@ -43,3 +45,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
