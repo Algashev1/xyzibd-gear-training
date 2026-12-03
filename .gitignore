@@ -4,6 +4,7 @@
 /datasets_parts/
 /gear_v3_crops/
 /kp5_crops/
+/xyzibd_gear_depth_v4/
 /downloads/
 /runs/
 /runs_hr/
@@ -14,6 +15,7 @@
 /runs_v2_m/
 /runs/parts/
 /runs/kp5/
+/runs_depth_v4/
 /qa/
 /.tmp/
 __pycache__/
@@ -29,6 +31,7 @@ __pycache__/
 !models/
 !models/*.pt
 !models/**/*.pt
+
 
 
 
