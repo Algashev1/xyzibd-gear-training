@@ -3,6 +3,7 @@
 /datasets_v2/
 /datasets_parts/
 /gear_v3_crops/
+/kp5_crops/
 /downloads/
 /runs/
 /runs_hr/
@@ -12,6 +13,7 @@
 /runs_v2/
 /runs_v2_m/
 /runs/parts/
+/runs/kp5/
 /qa/
 /.tmp/
 __pycache__/
@@ -26,6 +28,7 @@ __pycache__/
 .DS_Store
 !models/
 !models/*.pt
+
 
 
 
