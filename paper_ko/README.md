@@ -9,7 +9,7 @@
 | Этап | Файл | Модель, обучающий набор |
 |---|---|---|
 | 1. Рамки | `models/detect_yolo11s_v2_best.pt` | YOLO11s, вход 512, набор шестерён (релиз `dataset-v2`) |
-| 2. Ключевые точки | `models/kp5/obj_000002.pt` | YOLO11s-pose, 16 опор, вход 256, набор с разными деталями (релиз `xyzibd-kp5-v1`) |
+| 2. Ключевые точки | `models/kp5/obj_000002_y11s_best.pt` | YOLO11s-pose, 16 опор, вход 256, набор с разными деталями (релиз `xyzibd-kp5-v1`) |
 | 4. Глубина | `models/depth_v4_fixed_gv3_other.pt` | ResNet-18, окно 320 → 224, набор для глубины (релиз `xyzibd-gear-v3`), искажения рамок по другим сценам (`depth_control/box_errors_other_scenes.json`) |
 | Контроль (табл. 5) | `models/depth_v4_fixed_gv3_det.pt`, `models/depth_v4_fixed_gv3.pt` | без реальных данных; искажения по сцене 000010 |
 

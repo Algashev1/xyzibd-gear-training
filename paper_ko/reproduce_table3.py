@@ -37,7 +37,7 @@ MSSD_TH = np.arange(0.05, 0.51, 0.05) * diam; MSPD_TH = np.arange(5, 51, 5) * 14
 P = np.asarray(json.load(open(a.repo / 'paper_ko' / 'keypoints_3d.json'))['points'], float)
 AXIS = [np.eye(3)] + [np.array(m).reshape(4, 4)[:3, :3] for m in mi['symmetries_discrete'] if np.array(m).reshape(4, 4)[2, 2] > .5]
 M = a.repo / 'models'
-det = YOLO(str(M / 'detect_yolo11s_v2_best.pt')); kpm = YOLO(str(M / 'kp5' / 'obj_000002.pt'))
+det = YOLO(str(M / 'detect_yolo11s_v2_best.pt')); kpm = YOLO(str(M / 'kp5' / 'obj_000002_y11s_best.pt'))
 
 # ---------------- depth regressor (fixed-scale window) ----------------
 WIN = 320
