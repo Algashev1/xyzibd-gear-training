@@ -246,6 +246,19 @@ Parts v2 и KP5 (`fixed_all`) на синтетической валидации
 
 Модель: `models/depth_resnet18_indep_best.pt`, журнал — `docs/results/depth_indep_log.json`.
 Кропы для этого прогона лежат в `gear_v3_crops_indep` (в git не попадают).
+Контрольные суммы `box_errors_other_scenes.json` и `train_depth_indep.ps1` совпадают с теми,
+что указаны в инструкции (0c2c065b… и 9db98dea…), то есть прогон сделан на актуальных данных.
+
+### Сравнительные эксперименты (по инструкциям)
+
+| Эксперимент | Постановка | Результат |
+|---|---|---|
+| `detect_v2_scratch` | детектор parts-v2 **с нуля** (`yolo11s`, 60 эпох, `lr0=0.01`) | mAP50 0.848 / 0.617 против 0.852 / 0.625 у дообученного — предобучение v1 даёт небольшой плюс |
+| `depth_v3_30ep` | глубина v3 **30 эпох** вместо 12 (batch 128, `lr=1e-3`) | медиана **5.91 мм**, p90 16.6, <5 мм 43.4 %, <10 мм 72.4 % — лучше 12-эпохного (5.99 мм) на грани шума |
+
+Веса: `models/detect_yolo11s_parts15_v2_scratch.pt`, `models/depth_resnet18_v3_30ep_best.pt`;
+кривые — `docs/results/parts15_v2_detect_scratch.csv`, `docs/results/depth_v3_30ep_log.json`.
+Исполнитель: `tools/run_remaining_experiments.py`.
 
 ## KP5: модели точек для пяти деталей
 
