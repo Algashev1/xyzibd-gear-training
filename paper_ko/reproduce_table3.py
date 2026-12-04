@@ -5,10 +5,10 @@ over the halves of the views (0-19 / 20-39), BOP24 AP computed with bop_toolkit 
 Cascade: YOLO11s boxes (conf >= 0.8) -> crop (box + 8 %) -> YOLO11s-pose, 16 landmarks -> EPnP-RANSAC (+ LM)
 -> ResNet-18 depth from a fixed 320x320 window -> fusion Z_F = w Z_P + (1 - w)(Z_N + b) -> quality score.
 
-Example (from the repository root, CPU is enough, ~3 min for inference + ~10 min for AP):
+Example (from the repository root, CPU is enough, ~3 min for inference + ~15 min for AP):
   pip install ultralytics opencv-python torch torchvision scipy pandas trimesh
   pip install git+https://github.com/thodan/bop_toolkit.git
-  python paper_ko/reproduce_table4.py --xyzibd <dir with val/ and models/ of XYZ-IBD (BOP format)>
+  python paper_ko/reproduce_table3.py --xyzibd <dir with val/ and models/ of XYZ-IBD (BOP format)>
 """
 import argparse, json, math, sys
 from pathlib import Path
@@ -115,6 +115,10 @@ for v in range(40):
     print(f'view {v}: {len(fr)} poses', flush=True)
 
 # ---------------- fusion and quality score (fitted on one half, applied to the other) ----------------
+# The final pose uses the linear fusion (4) with constant w and b. The target of the quality score (share of the ten
+# MSSD thresholds at which the pose is correct) is computed, as in the article, for an auxiliary fusion whose weight
+# w(f) = sigmoid(theta^T f) depends on the solution features f (fuse_learned); computing it for pose (4) instead
+# gives AP 81.99 % instead of 82.01 %.
 zfeat = lambda o: np.array([1.0, o['ninl'] / 16, o['reproj'], o['crop'] / 300, o['kc_mean']])
 qfeat = lambda o: np.array([1.0, o['score'], o['ninl'] / 16, o['nkeep'] / 16, o['reproj'], o['kc_mean'],
                             abs(o['t2'][2] - o['zdepth']) / o['zdepth'] * 100, o['crop'] / 300, o['n_conf5'] / 16])
