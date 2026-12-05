@@ -67,7 +67,7 @@ python tools/compare_pose.py score --workspace pose-pilot --ours ours_dissertati
 
 ### 4. Рассчитать показатели таблицы 4.21
 
-Для сравнения с MegaPose используйте 800 изображений из [манифеста полного прогона](../pose-test-200/manifest.json), по 200 на уровень видимости. В манифесте 287 исходных кадров, из которых получены 800 тестовых изображений. Поле `source` связывает варианты одного кадра, а `synthesised` отмечает наложенные перекрытия. Сохраните исходные группы для воспроизводимости. При дополнительной оценке с допуском ±2,5 процентного пункта фильтруйте внутри исходных групп по `measured_visibility_pct` из `mask_index.csv`. Для кадров с наложенной окклюзией поле `visibility` в опубликованном манифесте было рассчитано приближённо по выпуклой оболочке. Указывайте фактические размеры групп.
+Для сравнения с MegaPose используйте 800 изображений из [манифеста полного прогона](../pose-test-200/manifest.json), по 200 на уровень видимости. В манифесте 287 исходных кадров, из которых получены 800 тестовых изображений. Поле `source` связывает варианты одного кадра, а `synthesised` отмечает наложенные перекрытия. Сохраните исходные группы для воспроизводимости. При дополнительной оценке с допуском ±2,5 процентного пункта фильтруйте внутри исходных групп по `measured_visibility_pct` из [`mask_index.csv`](results/mask_index.csv). Для кадров с наложенной окклюзией поле `visibility` в опубликованном манифесте было рассчитано приближённо по выпуклой оболочке. Указывайте фактические размеры групп.
 
 #### Входы и покадровый расчёт
 
@@ -96,9 +96,11 @@ python tools/compare_pose.py score --workspace pose-pilot --ours ours_dissertati
    ```
 
 2. Сохраните выход MegaPose по всем 800 идентификаторам и соответствие `frame_id → R, t_mm`. Отличайте пустой результат инференса от отсутствующего файла. Перед пересчётом проверьте ориентацию преобразования «модель → камера» и перевод переноса из метров в миллиметры. На восстановленных масках контрольный прогон с истинной позой должен давать IoU = 1 и ADD-S = 0 с учётом численной точности.
-3. Рассчитайте IoU видимых контуров и ADD-S по § 4.6.4 для обоих методов. Используйте архив масок `pose_test_200_contours.zip` и скрипт `score_contours.py` из `pose_comparison_verified.zip`. Распакуйте их соответственно в `recovered_masks` и `metrics`. Поиск ближайших точек для ADD-S направлен от эталонной модели к предсказанной. В исходной реализации [`table_421.py`](../tools/table_421.py) эти позы передавались в обратном порядке. Пересчитайте медианы, квартили и долю кадров с ADD-S ≤ 7,4 мм после исправления направления.
+3. Рассчитайте IoU видимых контуров и ADD-S по § 4.6.4 для обоих методов. Используйте [архив масок и контуров](results/pose_test_200_contours.zip) и [архив со скриптом `score_contours.py`](results/pose_comparison_verified.zip). Распакуйте их из корня репозитория в `recovered_masks` и `metrics`. Отдельный [`mask_index.csv`](results/mask_index.csv) совпадает с файлом внутри архива масок. Направление поиска ближайших точек в ADD-S уже исправлено в коммите [`622afc0`](https://github.com/Algashev1/xyzibd-gear-training/commit/622afc0). CSV внутри архива со скриптом содержит промежуточный расчёт до получения поз MegaPose. Для сводки используйте новый `rescored_metrics.csv` и актуальный [покадровый файл таблицы 4.21](results/table421_per_frame.csv).
 
    ```bash
+   python -m zipfile -e docs/results/pose_test_200_contours.zip recovered_masks
+   python -m zipfile -e docs/results/pose_comparison_verified.zip metrics
    python metrics/score_contours.py --dataset xyzibd-gear-dataset-v1.zip --manifest recovered_masks/manifest.json --masks recovered_masks --ply obj_000002.ply --renderer-repo . --ours ours_test200.json --megapose-workspace pose-test-200 --out rescored_metrics.csv
    ```
 
