@@ -9,6 +9,8 @@
 /pose-test-200/examples/
 /pose-test-200/megapose-models/
 /pose-example/
+/pose-pilot-dissertation/examples/
+/pose-pilot-dissertation/manifest.json
 /pose-pilot/results/
 /pose-pilot/notebook_data/
 /pose-pilot/joblib_cache/
@@ -47,6 +49,7 @@ __pycache__/
 !models/
 !models/*.pt
 !models/**/*.pt
+
 
 
 
