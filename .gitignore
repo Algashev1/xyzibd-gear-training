@@ -6,6 +6,9 @@
 /pose-pilot/examples/
 /pose-pilot/megapose-models/
 /pose-pilot-src/
+/pose-test-200/examples/
+/pose-test-200/megapose-models/
+/pose-example/
 /pose-pilot/results/
 /pose-pilot/notebook_data/
 /pose-pilot/joblib_cache/
@@ -44,6 +47,7 @@ __pycache__/
 !models/
 !models/*.pt
 !models/**/*.pt
+
 
 
 
