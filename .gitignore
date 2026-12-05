@@ -2,6 +2,7 @@
 /datasets/
 /datasets_v2/
 /datasets_parts/
+/datasets_xyzibd/
 /gear_v3_crops/
 /gear_v3_crops_indep/
 /kp5_crops/
@@ -34,6 +35,7 @@ __pycache__/
 !models/
 !models/*.pt
 !models/**/*.pt
+
 
 
 
