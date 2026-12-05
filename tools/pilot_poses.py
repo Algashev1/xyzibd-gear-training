@@ -12,7 +12,24 @@ KEYPOINTS = json.loads((ROOT / "paper_ko" / "keypoints_3d.json").read_text(encod
 OBJECT_POINTS = np.array(KEYPOINTS["points"], dtype=np.float64)
 
 
-def solve(frame_dir: Path, bbox, model, imgsz: int, margin: float, conf: float):
+def refine_note(object_points, image_points, weights, k, rvec, tvec):
+    """Weighted LM refinement from the dissertation note (scipy least_squares)."""
+    from scipy.optimize import least_squares
+
+    def residuals(params):
+        rv = params[:3].reshape(3, 1)
+        tv = params[3:].reshape(3, 1)
+        projected, _ = cv2.projectPoints(object_points, rv, tv, k, np.zeros((4, 1)))
+        diff = (projected.reshape(-1, 2) - image_points) * np.sqrt(weights)[:, None]
+        return diff.reshape(-1)
+
+    params0 = np.concatenate([rvec.reshape(3), tvec.reshape(3)])
+    result = least_squares(residuals, params0, method="lm",
+                           ftol=1e-8, xtol=1e-8, gtol=1e-8, max_nfev=700)
+    return result.x[:3].reshape(3, 1), result.x[3:].reshape(3, 1)
+
+
+def solve(frame_dir: Path, bbox, model, imgsz: int, margin: float, conf: float, solver: str = "ransac"):
     image = cv2.imread(str(frame_dir / "image_rgb.png"))
     if image is None:
         return None
@@ -37,12 +54,20 @@ def solve(frame_dir: Path, bbox, model, imgsz: int, margin: float, conf: float):
         return None
     image_points = points[keep] + np.array([x1, y1], dtype=np.float64)
     object_points = OBJECT_POINTS[keep]
-    ok, rvec, tvec, _inliers = cv2.solvePnPRansac(object_points, image_points, k, np.zeros((4, 1)),
-                                                  flags=cv2.SOLVEPNP_EPNP, reprojectionError=5.0,
-                                                  iterationsCount=200, confidence=0.99)
-    if not ok:
-        return None
-    rvec, tvec = cv2.solvePnPRefineLM(object_points, image_points, k, np.zeros((4, 1)), rvec, tvec)
+    weights = scores[keep].astype(np.float64)
+    if solver == "note":
+        ok, rvec, tvec = cv2.solvePnP(object_points, image_points, k, np.zeros((4, 1)),
+                                      flags=cv2.SOLVEPNP_EPNP)
+        if not ok:
+            return None
+        rvec, tvec = refine_note(object_points, image_points, weights, k, rvec, tvec)
+    else:
+        ok, rvec, tvec, _inliers = cv2.solvePnPRansac(object_points, image_points, k, np.zeros((4, 1)),
+                                                      flags=cv2.SOLVEPNP_EPNP, reprojectionError=5.0,
+                                                      iterationsCount=200, confidence=0.99)
+        if not ok:
+            return None
+        rvec, tvec = cv2.solvePnPRefineLM(object_points, image_points, k, np.zeros((4, 1)), rvec, tvec)
     r, _ = cv2.Rodrigues(rvec)
     return {"R": r.tolist(), "t_mm": tvec.reshape(3).tolist(), "points": int(keep.sum())}
 
@@ -55,6 +80,7 @@ def main():
     parser.add_argument("--imgsz", type=int, default=256)
     parser.add_argument("--margin", type=float, default=0.10)
     parser.add_argument("--conf", type=float, default=0.20)
+    parser.add_argument("--solver", choices=("ransac", "note"), default="ransac")
     args = parser.parse_args()
 
     manifest = json.loads((args.workspace / "manifest.json").read_text(encoding="utf-8"))
@@ -64,12 +90,13 @@ def main():
     for frame in manifest["frames"]:
         frame_id = frame["frame_id"]
         bbox = frame["bbox_xyxy"]
-        result = solve(args.workspace / "examples" / frame_id, bbox, model, args.imgsz, args.margin, args.conf)
+        result = solve(args.workspace / "examples" / frame_id, bbox, model, args.imgsz, args.margin,
+                       args.conf, args.solver)
         predictions[frame_id] = result
         if result:
             solved += 1
     args.out.write_text(json.dumps(predictions, indent=1), encoding="utf-8")
-    print(f"frames {len(predictions)}, solved {solved}, written {args.out}")
+    print(f"solver {args.solver}: frames {len(predictions)}, solved {solved}, written {args.out}")
 
 
 if __name__ == "__main__":
