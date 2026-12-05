@@ -3,6 +3,15 @@
 /datasets_v2/
 /datasets_parts/
 /datasets_xyzibd/
+/pose-pilot/examples/
+/pose-pilot/megapose-models/
+/pose-pilot-src/
+/pose-pilot/results/
+/pose-pilot/notebook_data/
+/pose-pilot/joblib_cache/
+/pose-pilot/experiments/
+/pose-pilot/debug_data/
+/pose-pilot/blender_pbr_datasets/
 /gear_v3_crops/
 /gear_v3_crops_indep/
 /kp5_crops/
@@ -35,6 +44,8 @@ __pycache__/
 !models/
 !models/*.pt
 !models/**/*.pt
+
+
 
 
 
