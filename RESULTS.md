@@ -256,9 +256,12 @@ Parts v2 и KP5 (`fixed_all`) на синтетической валидации
 | `detect_v2_scratch` | детектор parts-v2 **с нуля** (`yolo11s`, 60 эпох, `lr0=0.01`) | mAP50 0.848 / 0.617 против 0.852 / 0.625 у дообученного — предобучение v1 даёт небольшой плюс |
 | `depth_v3_30ep` | глубина v3 **30 эпох** вместо 12 (batch 128, `lr=1e-3`) | медиана **5.91 мм**, p90 16.6, <5 мм 43.4 %, <10 мм 72.4 % — лучше 12-эпохного (5.99 мм) на грани шума |
 | `pose_v3jitter_30ep` | jitter-модель точек **до 26 эпох** с чекпоинта 4-эпохной | **не улучшила**: обучение остановилось на 11-й эпохе (patience 10), лучший mAP50 0.617 / 0.571 против 0.637 / 0.601 у исходной 4-эпохной — продолжение с новым расписанием LR только сдвигает модель назад |
+| **`pose_v3_scratch`** | модель точек **с нуля** (`yolo11m-pose`, 60 эпох, `lr0=0.01`) | **лучший результат по gear-v3**: pose mAP50 **0.688**, mAP50-95 **0.670** (18.2 ч) против 0.637 / 0.601 у дообученной — на 60 эпохах обучение с нуля обгоняет дообучение с 4 эпохами |
 
-Веса: `models/detect_yolo11s_parts15_v2_scratch.pt`, `models/depth_resnet18_v3_30ep_best.pt`;
-кривые — `docs/results/parts15_v2_detect_scratch.csv`, `docs/results/depth_v3_30ep_log.json`.
+Веса: `models/detect_yolo11s_parts15_v2_scratch.pt`, `models/depth_resnet18_v3_30ep_best.pt`,
+`models/pose_yolo11m_v3scratch_best.pt`;
+кривые — `docs/results/parts15_v2_detect_scratch.csv`, `docs/results/depth_v3_30ep_log.json`,
+`docs/results/pose_v3_scratch_results.csv`.
 Исполнитель: `tools/run_remaining_experiments.py`.
 
 ### Контроль глубины без данных проверочной сцены (depth_control)
