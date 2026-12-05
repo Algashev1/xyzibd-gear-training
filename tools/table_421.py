@@ -60,11 +60,12 @@ def main():
             best = min(best, angle)
         return best
 
-    def add_s(r1, t1, r2, t2):
-        a = points @ r1.T + t1
-        b = points @ r2.T + t2
-        tree = cKDTree(b)
-        dist, _ = tree.query(a, k=1)
+    def add_s(gt_r, gt_t, pred_r, pred_t):
+        """Mean nearest-neighbour distance from GT points to predicted points (ADD-S)."""
+        gt_points = points @ gt_r.T + gt_t
+        pred_points = points @ pred_r.T + pred_t
+        tree = cKDTree(pred_points)
+        dist, _ = tree.query(gt_points, k=1)
         return float(dist.mean())
 
     rows = []
@@ -93,7 +94,7 @@ def main():
                 err = float(np.linalg.norm(t - gt_t))
                 row["trans_mm"] = err
                 row["trans_pct"] = err / max_size * 100.0
-                value = add_s(r, t, gt_r, gt_t)
+                value = add_s(gt_r, gt_t, r, t)
                 row["add_s_mm"] = value
                 row["success"] = value <= 7.4
             rows.append(row)
