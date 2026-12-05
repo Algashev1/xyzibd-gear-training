@@ -1,0 +1,272 @@
+"""Evaluate KP5 on annotated monochrome XYZ-IBD validation frames."""
+
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+import zipfile
+
+import cv2
+import numpy as np
+from scipy.optimize import least_squares, linear_sum_assignment
+import torch
+from ultralytics import YOLO
+
+
+PARTS = (2, 4, 8, 16, 17)
+AXIAL_SEEDS = np.vstack((np.eye(3), -np.eye(3),
+                         np.random.default_rng(42).normal(size=(8, 3))))
+
+
+def load_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def detector_classes(model):
+    return {int(name.removeprefix("obj_")): index for index, name in model.names.items()}
+
+
+def crop_bounds(box, shape):
+    left, top, right, bottom = box
+    px, py = 0.1 * (right - left), 0.1 * (bottom - top)
+    h, w = shape[:2]
+    return (max(0, int(np.floor(left - px))), max(0, int(np.floor(top - py))),
+            min(w, int(np.ceil(right + px))), min(h, int(np.ceil(bottom + py))))
+
+
+def match_boxes(pred, gt):
+    if not len(pred) or not len(gt):
+        return {}
+    low = np.maximum(pred[:, None, :2], gt[None, :, :2])
+    high = np.minimum(pred[:, None, 2:], gt[None, :, 2:])
+    intersection = np.prod(np.maximum(high - low, 0), axis=2)
+    union = (np.prod(pred[:, 2:] - pred[:, :2], axis=1)[:, None]
+             + np.prod(gt[:, 2:] - gt[:, :2], axis=1)[None, :] - intersection)
+    iou = intersection / np.maximum(union, 1)
+    rows, cols = linear_sum_assignment(np.where(iou >= 0.5, -1.0 - iou / (len(pred) + len(gt)), 0))
+    return {j: i for i, j in zip(rows, cols) if iou[i, j] >= 0.5}
+
+
+def solve_pnp(points, xy, camera):
+    cv2.setRNGSeed(42)
+    ok, rvec, tvec, inlier = cv2.solvePnPRansac(
+        points, xy, camera, None, iterationsCount=300, reprojectionError=3.0,
+        confidence=0.995, flags=cv2.SOLVEPNP_EPNP)
+    if not ok or inlier is None or len(inlier) < 4:
+        return None
+    indices = inlier.ravel()
+    rvec, tvec = cv2.solvePnPRefineLM(points[indices], xy[indices], camera, None, rvec, tvec)
+    rotation = cv2.Rodrigues(rvec)[0]
+    translation = tvec.ravel()
+    if not np.isfinite(translation).all() or np.any((points @ rotation.T + translation)[:, 2] <= 0):
+        return None
+    return rotation, translation
+
+
+def solve_axial(spec, xy, camera, diameter):
+    # These landmarks lie on the symmetry axis or on pose-dependent contour rims.
+    contour = [p.get("contour") for p in spec]
+    heights = np.array([c["center"][2] if c else p["xyz"][2] for c, p in zip(contour, spec)])
+    radii = np.array([c["side"] * c["radius"] if c else 0 for c in contour])
+    pixel_span = np.linalg.norm(xy[:, None] - xy[None, :], axis=2).max()
+    depth = camera[0, 0] * diameter / max(pixel_span, 1.0)
+    center_ray = np.linalg.solve(camera, np.r_[xy.mean(axis=0), 1.0])
+
+    def camera_points(q):
+        a = q[:3] / max(np.linalg.norm(q[:3]), 1e-10)
+        t = q[3:]
+        edge = np.cross(a, t)
+        edge /= max(np.linalg.norm(edge), 1e-10)
+        return t + heights[:, None] * a + radii[:, None] * edge
+
+    def residual(q):
+        projected = camera_points(q) @ camera.T
+        return (projected[:, :2] / np.maximum(projected[:, 2:], 1) - xy).ravel()
+
+    best = None
+    for seed in AXIAL_SEEDS:
+        fit = least_squares(residual, np.r_[seed, center_ray * depth], loss="soft_l1",
+                            f_scale=3, max_nfev=100)
+        if np.all(camera_points(fit.x)[:, 2] > 0) and (best is None or fit.cost < best.cost):
+            best = fit
+    if best is None:
+        return None
+    a = best.x[:3] / np.linalg.norm(best.x[:3])
+    x = np.cross(np.eye(3)[np.argmin(np.abs(a))], a)
+    x /= np.linalg.norm(x)
+    return np.column_stack((x, np.cross(a, x), a)), best.x[3:]
+
+
+def errors(estimate, truth, symmetry):
+    rotation, translation = estimate
+    true_rotation = np.asarray(truth["cam_R_m2c"]).reshape(3, 3)
+    true_translation = np.asarray(truth["cam_t_m2c"]).reshape(3)
+    if symmetry.get("symmetries_continuous"):
+        axis = np.asarray(symmetry["symmetries_continuous"][0]["axis"], dtype=float)
+        axis /= np.linalg.norm(axis)
+        cosine = np.dot(rotation @ axis, true_rotation @ axis)
+    else:
+        rotations = [np.eye(3)] + [np.asarray(s).reshape(4, 4)[:3, :3]
+                                  for s in symmetry.get("symmetries_discrete", [])]
+        cosine = max((np.trace(rotation.T @ true_rotation @ s) - 1) / 2 for s in rotations)
+    return (float(np.linalg.norm(translation - true_translation)),
+            float(np.degrees(np.arccos(np.clip(cosine, -1, 1)))),
+            float(abs(translation[2] - true_translation[2])))
+
+
+def infer_poses(model, image, boxes, spec, camera, diameter, args):
+    bounds = [crop_bounds(box, image.shape) for box in boxes]
+    points = None if any("contour" in p for p in spec) else np.array([p["xyz"] for p in spec])
+    estimates = {}
+    valid = [(i, box) for i, box in enumerate(bounds) if min(box[2] - box[0], box[3] - box[1]) >= 8]
+    for offset in range(0, len(valid), 16):
+        batch = valid[offset:offset + 16]
+        crops = [image[y0:y1, x0:x1] for _, (x0, y0, x1, y1) in batch]
+        predictions = model.predict(crops, imgsz=256, conf=0.25, device=args.device, verbose=False)
+        for (index, (x0, y0, _, _)), result in zip(batch, predictions):
+            if result.keypoints is None or not len(result.keypoints.data):
+                continue
+            k = int(result.boxes.conf.argmax())
+            data = result.keypoints.data[k].cpu().numpy()
+            if len(data) != len(spec):
+                raise ValueError(f"Model has {len(data)} points, registry has {len(spec)}")
+            xy = data[:, :2].astype(float) + [x0, y0]
+            keep = np.isfinite(data).all(axis=1) & (data[:, 2] >= 0.20)
+            if keep.sum() < 4:
+                continue
+            if points is None:
+                subset = [p for p, use in zip(spec, keep) if use]
+                pose = solve_axial(subset, xy[keep], camera, diameter)
+            else:
+                pose = solve_pnp(points[keep], xy[keep], camera)
+            if pose is not None:
+                estimates[index] = pose
+    return estimates
+
+
+def summarize(rows, box_counts, frame_counts):
+    summary = []
+    for oid in PARTS:
+        for mode in ("detector", "reference"):
+            group = [r for r in rows if r["obj_id"] == oid and r["mode"] == mode]
+            errors_found = np.array([r["errors"] for r in group if r["errors"] is not None]).reshape(-1, 3)
+            matched = sum(r["matched"] for r in group)
+            precise = int(np.sum((errors_found[:, 0] < 5) & (errors_found[:, 1] < 5)))
+            medians = np.median(errors_found, axis=0).tolist() if len(errors_found) else [None] * 3
+            summary.append(dict(obj_id=oid, mode=mode, target_frames=frame_counts[oid], gt=len(group),
+                                boxes=box_counts[oid, mode], matched=matched, solved=len(errors_found),
+                                precise=precise, translation_median_mm=medians[0],
+                                rotation_median_deg=medians[1], depth_median_mm=medians[2]))
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--val", type=Path, required=True, help="XYZ-IBD val directory")
+    parser.add_argument("--models-zip", type=Path, required=True)
+    parser.add_argument("--keypoints", type=Path, required=True)
+    parser.add_argument("--weights", type=Path, required=True, help="Repository models/ directory")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--frames-from", type=Path, help="Manifest with exact scene and frame IDs")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--threads", type=int, default=3)
+    parser.add_argument("--limit-per-scene", type=int, help="Only for a brief smoke run")
+    args = parser.parse_args()
+    if args.frames_from and args.limit_per_scene is not None:
+        parser.error("--frames-from and --limit-per-scene are mutually exclusive")
+    requested_frames = ({(scene, str(int(view))) for scene, view in load_json(args.frames_from)["frames"]}
+                        if args.frames_from else None)
+    cv2.setNumThreads(1)
+    torch.set_num_threads(args.threads)
+    specs = load_json(args.keypoints)["objects"]
+    with zipfile.ZipFile(args.models_zip) as archive:
+        model_info = json.loads(archive.read("models_eval/models_info.json"))
+    detector_path = args.weights / "detect_yolo11s_parts15_v2_best.pt"
+    detector = YOLO(detector_path)
+    classes = detector_classes(detector)
+    keypoint_dir = args.weights / "kp5"
+    if not keypoint_dir.is_dir():
+        keypoint_dir = args.weights
+    weights = {oid: keypoint_dir / f"obj_{oid:06d}_y11s_best.pt" for oid in PARTS}
+    pose_models = {oid: YOLO(path) for oid, path in weights.items()}
+    rows = []
+    frame_counts = dict.fromkeys(PARTS, 0)
+    box_counts = {(oid, mode): 0 for oid in PARTS for mode in ("detector", "reference")}
+    frame_ids = []
+    for folder in sorted(args.val.iterdir()):
+        gt_path = folder / "scene_gt_xyz.json"
+        if not gt_path.is_file():
+            continue
+        ground_truth = load_json(gt_path)
+        if not any(row["obj_id"] in PARTS for objects in ground_truth.values() for row in objects):
+            continue
+        info = load_json(folder / "scene_gt_info_xyz.json")
+        cameras = load_json(folder / "scene_camera_xyz.json")
+        frames = sorted((folder / "gray_xyz").glob("*.png"))[:args.limit_per_scene]
+        for frame in frames:
+            view = str(int(frame.stem))
+            if requested_frames is not None and (folder.name, view) not in requested_frames:
+                continue
+            frame_ids.append((folder.name, view))
+            camera = np.array(cameras[view]["cam_K"], dtype=float).reshape(3, 3)
+            image = cv2.imdecode(np.fromfile(frame, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if image is None:
+                raise ValueError(f"Cannot read {frame}")
+            boxes = detector.predict(image, imgsz=512, conf=0.25, device=args.device,
+                                     verbose=False)[0].boxes
+            for oid in PARTS:
+                targets = [(index, g, i) for index, (g, i) in enumerate(zip(
+                    ground_truth[view], info[view], strict=True))
+                           if g["obj_id"] == oid and i["visib_fract"] >= 0.1]
+                gt = np.array([i["bbox_visib"] for _, _, i in targets], dtype=float).reshape(-1, 4)
+                gt[:, 2:] += gt[:, :2]
+                accepted = boxes.cls.cpu().numpy().astype(int) == classes[oid]
+                pred = boxes.xyxy.cpu().numpy()[accepted]
+                box_counts[oid, "detector"] += len(pred)
+                if not targets:
+                    continue
+                box_counts[oid, "reference"] += len(gt)
+                frame_counts[oid] += 1
+                matched = match_boxes(pred, gt)
+                spec = specs[str(oid)]["points"]
+                symmetry = model_info[str(oid)]
+                for mode, roi, mapping in (("detector", pred, matched),
+                                           ("reference", gt, dict(enumerate(range(len(gt)))))):
+                    indices = sorted(set(mapping.values()))
+                    estimates = infer_poses(pose_models[oid], image, roi[indices], spec,
+                                            camera, symmetry["diameter"], args)
+                    by_index = {indices[i]: pose for i, pose in estimates.items()}
+                    for j, (instance_id, truth, meta) in enumerate(targets):
+                        pose = by_index.get(mapping.get(j))
+                        rows.append(dict(scene=folder.name, image_id=view, instance_id=instance_id,
+                                         obj_id=oid, mode=mode, matched=j in mapping,
+                                         visibility=meta["visib_fract"],
+                                         errors=None if pose is None else errors(pose, truth, symmetry)))
+            print(f"{folder.name}/{frame.stem} complete", flush=True)
+    if requested_frames is not None and requested_frames != set(frame_ids):
+        missing = sorted(requested_frames - set(frame_ids))
+        raise ValueError(f"Missing requested XYZ-IBD frames: {missing}")
+    args.out.mkdir(parents=True, exist_ok=True)
+    summary = summarize(rows, box_counts, frame_counts)
+    provenance = {}
+    for path in [detector_path, *weights.values(), args.keypoints]:
+        with path.open("rb") as file:
+            provenance[path.name] = hashlib.file_digest(file, "sha256").hexdigest()
+    report = dict(frames=frame_ids, mode_settings=dict(detector_confidence=0.25, match_iou=0.5,
+                  keypoint_confidence=0.20, min_visibility=0.1, roi_padding=0.1),
+                  sha256=provenance, summary=summary)
+    (args.out / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    with (args.out / "observations.csv").open("w", newline="", encoding="utf-8") as file:
+        fields = ["scene", "image_id", "instance_id", "obj_id", "mode", "matched", "visibility",
+                  "translation_mm", "rotation_deg", "depth_mm"]
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+        for row in rows:
+            values = row.pop("errors") or (None,) * 3
+            writer.writerow(dict(row, **dict(zip(fields[-3:], values))))
+    print(json.dumps(summary, indent=2), flush=True)
+
+
+if __name__ == "__main__":
+    main()
