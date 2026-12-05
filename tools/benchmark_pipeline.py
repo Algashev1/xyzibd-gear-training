@@ -95,18 +95,20 @@ def main():
                 for box, cls in zip(result.boxes.xyxy.cpu().numpy(), result.boxes.cls.cpu().numpy().astype(int)):
                     if cls in allowed and cls == label_index:
                         boxes.append(box)
-            issued = False
+            poses = 0
             for box in boxes:
                 x1, y1, x2, y2 = [int(v) for v in box]
                 crop = image[max(0, y1):y2, max(0, x1):x2]
                 if crop.size == 0:
                     continue
                 pose_model.predict(crop, imgsz=256, conf=0.25, verbose=False)
-                issued = True
+                poses += 1
             torch.cuda.synchronize()
             latency = (time.perf_counter() - start) * 1000
+            status = "issued" if poses else ("pose_failed" if boxes else "no_detection")
             rows.append({"frame_id": frame.stem, "classes": class_count, "latency_ms": round(latency, 3),
-                         "issued": issued, "discard": index < 20})
+                         "detections": len(boxes), "poses": poses, "status": status,
+                         "discard": index < 20})
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="", encoding="utf-8") as handle:
@@ -119,12 +121,18 @@ def main():
         subset = [r for r in rows if r["classes"] == class_count and not r.get("discard")]
         lat = np.array([r["latency_ms"] for r in subset])
         total = lat.sum() / 1000
+        instances = sum(r["detections"] for r in subset)
+        solved = sum(r["poses"] for r in subset)
+        frames_with_pose = sum(1 for r in subset if r["poses"] > 0)
         summary.append({"classes": class_count, "frames": len(subset),
                         "throughput_fps": round(len(subset) / total, 1),
                         "median_ms": round(float(np.median(lat)), 2),
                         "p95_ms": round(float(np.percentile(lat, 95)), 2),
                         "share_le_40ms": round(float((lat <= 40).mean()) * 100, 1),
-                        "issued_pct": round(float(np.mean([r["issued"] for r in subset])) * 100, 1)})
+                        "frames_with_pose": frames_with_pose,
+                        "frames_with_pose_pct": round(frames_with_pose / len(subset) * 100, 1),
+                        "instances": instances, "solved_instances": solved,
+                        "solved_instance_pct": round(solved / instances * 100, 1) if instances else 0.0})
     with args.summary.open("w", newline="", encoding="utf-8") as handle:
         writer = __import__("csv").DictWriter(handle, fieldnames=list(summary[0].keys()))
         writer.writeheader()

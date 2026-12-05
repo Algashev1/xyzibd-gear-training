@@ -1,4 +1,4 @@
-classes,frames,throughput_fps,median_ms,p95_ms,share_le_40ms,issued_pct
-1,980,10.0,74.38,175.16,25.1,94.3
-5,980,12.2,74.74,174.02,25.0,94.3
-15,980,12.2,74.59,175.69,23.9,94.3
+classes,frames,throughput_fps,median_ms,p95_ms,share_le_40ms,frames_with_pose,frames_with_pose_pct,instances,solved_instances,solved_instance_pct
+1,980,10.3,72.3,169.43,25.5,924,94.3,7096,7096,100.0
+5,980,12.8,72.05,167.56,25.2,924,94.3,7096,7096,100.0
+15,980,12.8,70.82,167.93,24.8,924,94.3,7096,7096,100.0
