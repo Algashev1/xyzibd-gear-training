@@ -22,7 +22,7 @@ INPUT = dict(
 
 SOLVER = dict(
     IMS_PER_BATCH=8,
-    MAX_ITER=60000,
+    TOTAL_EPOCHS=20,
     CHECKPOINT_PERIOD=5000,
     LR_SCHEDULER_NAME="flat_and_anneal",
     ANNEAL_METHOD="cosine",
@@ -51,7 +51,7 @@ MODEL = dict(
             MASK_CLASS_AWARE=False,
             XYZ_LW=1.0,
             REGION_CLASS_AWARE=False,
-            NUM_REGIONS=64,
+            NUM_REGIONS=8,
             NUM_CLASSES=1,
         ),
         PNP_NET=dict(
