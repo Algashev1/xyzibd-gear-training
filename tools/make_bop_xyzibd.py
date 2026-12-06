@@ -61,6 +61,7 @@ def convert(split_names, out_root, limit, seed=0):
     with zipfile.ZipFile(MODELS_ZIP) as mz:
         (models_dir / f"{OBJ_NAME}.ply").write_bytes(mz.read(f"models/{OBJ_NAME}.ply"))
     (out_root / "models_eval").mkdir(exist_ok=True)
+    (out_root / "models" / "models_info.json").write_text(json.dumps({str(OBJ_ID): info}, indent=1))
     (out_root / "models_eval" / "models_info.json").write_text(json.dumps({str(OBJ_ID): info}, indent=1))
 
     with zipfile.ZipFile(DATA_ZIP) as zf:
@@ -128,12 +129,12 @@ def convert(split_names, out_root, limit, seed=0):
                     continue
                 depth_mm = np.where(np.isfinite(depth_total), depth_total, 0)
                 cv2.imwrite(str(scene_dir / "depth" / f"{im_id:06d}.png"), np.clip(depth_mm, 0, 65535).astype(np.uint16))
-                scene_gt[str(im_id)] = gts
-                scene_info[str(im_id)] = infos
-                scene_cam[str(im_id)] = {"cam_K": k.reshape(-1).tolist(), "depth_scale": 1.0}
-            (scene_root / f"{scene_id:06d}" / "scene_gt.json").write_text(json.dumps(scene_gt))
-            (scene_root / f"{scene_id:06d}" / "scene_gt_info.json").write_text(json.dumps(scene_info))
-            (scene_root / f"{scene_id:06d}" / "scene_camera.json").write_text(json.dumps(scene_cam))
+                scene_gt = {str(im_id): gts}
+                scene_info = {str(im_id): infos}
+                scene_cam = {str(im_id): {"cam_K": k.reshape(-1).tolist(), "depth_scale": 1.0}}
+                (scene_dir / "scene_gt.json").write_text(json.dumps(scene_gt))
+                (scene_dir / "scene_gt_info.json").write_text(json.dumps(scene_info))
+                (scene_dir / "scene_camera.json").write_text(json.dumps(scene_cam))
             print(split, "scenes", len(files))
 
 
