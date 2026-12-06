@@ -101,6 +101,7 @@ class XYZIBD_PBR_Dataset:
                     inst = {
                         "category_id": cur_label,
                         "bbox": [x1, y1, w, h],
+                        "score": 1.0,
                         "bbox_mode": BoxMode.XYWH_ABS,
                         "pose": pose,
                         "quat": quat,
@@ -161,7 +162,7 @@ def get_xyzibd_metadata(obj_names, ref_key):
 
 def _register(name, cfg):
     DatasetCatalog.register(name, lambda: XYZIBD_PBR_Dataset(cfg)())
-    MetadataCatalog.get(name).set(**get_xyzibd_metadata(cfg["objs"], "xyzibd"))
+    MetadataCatalog.get(name).set(evaluator_type="bop", **get_xyzibd_metadata(cfg["objs"], "xyzibd"))
     return name
 
 
