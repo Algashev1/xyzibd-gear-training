@@ -80,8 +80,11 @@ def convert(split_names, out_root, limit, seed=0):
             for index, name in enumerate(files):
                 ann = json.loads(zf.read(name))
                 image = cv2.imdecode(np.frombuffer(zf.read("gear/" + ann["image"]), np.uint8), cv2.IMREAD_COLOR)
+                image = cv2.resize(image, (640, 480))
                 h, w = image.shape[:2]
                 k = np.array(ann["K"], np.float64).reshape(3, 3)
+                scale = 640.0 / 720.0
+                k[0, 0] *= scale; k[1, 1] *= scale; k[0, 2] *= scale; k[1, 2] *= scale
                 im_id = index + 1
                 scene_id = index + 1
                 scene_dir = scene_root / f"{scene_id:06d}"
@@ -94,6 +97,7 @@ def convert(split_names, out_root, limit, seed=0):
                 depth_total = np.full((h, w), np.inf)
                 gts, infos = [], []
                 for i, obj in enumerate(ann["objects"]):
+                    out_i = len(gts)
                     r = np.array(obj["R"], np.float64)
                     t = np.array(obj["t_mm"], np.float64)
                     full, _ = render_instance(vertices, faces, k, r, t, (h, w), obj["bbox_xywh"])
@@ -115,10 +119,10 @@ def convert(split_names, out_root, limit, seed=0):
                     x0, x1b = int(xs0.min()), int(xs0.max()) + 1
                     xyz_dir = scene_root / "xyz_crop" / f"{scene_id:06d}"
                     xyz_dir.mkdir(parents=True, exist_ok=True)
-                    with (xyz_dir / f"{im_id:06d}_{i:06d}-xyz.pkl").open("wb") as handle:
+                    with (xyz_dir / f"{im_id:06d}_{out_i:06d}-xyz.pkl").open("wb") as handle:
                         pickle.dump({"xyxy": [x0, y0, x1b - 1, y1b - 1], "xyz_crop": xyz_map[y0:y1b, x0:x1b]}, handle)
-                    cv2.imwrite(str(scene_dir / "mask" / f"{im_id:06d}_{i:06d}.png"), (mask * 255).astype(np.uint8))
-                    cv2.imwrite(str(scene_dir / "mask_visib" / f"{im_id:06d}_{i:06d}.png"), (mask * 255).astype(np.uint8))
+                    cv2.imwrite(str(scene_dir / "mask" / f"{im_id:06d}_{out_i:06d}.png"), (mask * 255).astype(np.uint8))
+                    cv2.imwrite(str(scene_dir / "mask_visib" / f"{im_id:06d}_{out_i:06d}.png"), (mask * 255).astype(np.uint8))
                     ys, xs = np.nonzero(mask)
                     bbox = [int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)]
                     gts.append({"obj_id": OBJ_ID, "cam_R_m2c": r.reshape(-1).tolist(), "cam_t_m2c": t.tolist()})

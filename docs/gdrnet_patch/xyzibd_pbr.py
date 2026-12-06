@@ -36,8 +36,8 @@ class XYZIBD_PBR_Dataset:
         self.scale_to_meter = data_cfg.get("scale_to_meter", 0.001)
         self.with_masks = True
         self.with_depth = False
-        self.height = data_cfg.get("height", 540)
-        self.width = data_cfg.get("width", 720)
+        self.height = data_cfg.get("height", 480)
+        self.width = data_cfg.get("width", 640)
         self.cache_dir = data_cfg.get("cache_dir", osp.join(PROJ_ROOT, ".cache"))
         self.use_cache = data_cfg.get("use_cache", True)
         self.num_to_load = data_cfg.get("num_to_load", -1)
