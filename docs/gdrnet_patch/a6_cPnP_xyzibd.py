@@ -22,7 +22,7 @@ INPUT = dict(
 
 SOLVER = dict(
     IMS_PER_BATCH=8,
-    TOTAL_EPOCHS=40,
+    TOTAL_EPOCHS=20,
     CHECKPOINT_PERIOD=5000,
     LR_SCHEDULER_NAME="flat_and_anneal",
     ANNEAL_METHOD="cosine",
