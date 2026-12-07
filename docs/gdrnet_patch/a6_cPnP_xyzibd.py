@@ -22,7 +22,7 @@ INPUT = dict(
 
 SOLVER = dict(
     IMS_PER_BATCH=8,
-    TOTAL_EPOCHS=20,
+    TOTAL_EPOCHS=40,
     CHECKPOINT_PERIOD=5000,
     LR_SCHEDULER_NAME="flat_and_anneal",
     ANNEAL_METHOD="cosine",
@@ -33,7 +33,7 @@ SOLVER = dict(
     WARMUP_ITERS=1000,
 )
 
-DATALOADER = dict(ASPECT_RATIO_GROUPING=False)
+DATALOADER = dict(ASPECT_RATIO_GROUPING=False, NUM_WORKERS=2)
 
 DATASETS = dict(
     TRAIN=("xyzibd_train",),

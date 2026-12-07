@@ -42,6 +42,7 @@ class XYZIBD_PBR_Dataset:
         self.use_cache = data_cfg.get("use_cache", True)
         self.num_to_load = data_cfg.get("num_to_load", -1)
         self.filter_invalid = data_cfg.get("filter_invalid", True)
+        self.batch_multiple = data_cfg.get("batch_multiple", 8)
 
         self.cat_ids = [2]
         self.cat2label = {2: 0}
@@ -119,6 +120,8 @@ class XYZIBD_PBR_Dataset:
                     continue
                 record["annotations"] = insts
                 dataset_dicts.append(record)
+        while len(dataset_dicts) % self.batch_multiple:
+            dataset_dicts.append(dataset_dicts[-1])
         if self.num_to_load > 0:
             dataset_dicts = dataset_dicts[: int(self.num_to_load)]
         mmcv.mkdir_or_exist(osp.dirname(cache_path))
