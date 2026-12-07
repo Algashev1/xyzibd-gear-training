@@ -94,10 +94,9 @@ def convert(split_names, out_root, limit, seed=0):
                 (scene_dir / "mask_visib").mkdir(exist_ok=True)
 
                 cv2.imwrite(str(scene_dir / "rgb" / f"{im_id:06d}.png"), image)
-                depth_total = np.full((h, w), np.inf)
-                gts, infos = [], []
-                for i, obj in enumerate(ann["objects"]):
-                    out_i = len(gts)
+                # pass 1: render every instance, keep per-instance depth/mask for a true z-buffer
+                rendered = []
+                for obj in ann["objects"]:
                     r = np.array(obj["R"], np.float64)
                     t = np.array(obj["t_mm"], np.float64)
                     full, _ = render_instance(vertices, faces, k, r, t, (h, w), obj["bbox_xywh"])
@@ -106,29 +105,46 @@ def convert(split_names, out_root, limit, seed=0):
                     mask = np.isfinite(full)
                     if mask.sum() < 50:
                         continue
-                    depth_total = np.minimum(depth_total, full)
-                    full_depth = np.where(np.isfinite(full), full, 0.0) / 1000.0
-                    yy, xx = np.mgrid[0:h, 0:w]
+                    rendered.append({"r": r, "t": t, "depth": full, "mask": mask})
+                if not rendered:
+                    continue
+                stack = np.stack([item["depth"] for item in rendered])
+                nearest = np.argmin(stack, axis=0)
+                depth_total = np.min(stack, axis=0)
+                yy, xx = np.mgrid[0:h, 0:w]
+                xyz_dir = scene_root / "xyz_crop" / f"{scene_id:06d}"
+                xyz_dir.mkdir(parents=True, exist_ok=True)
+                gts, infos = [], []
+                for item_i, item in enumerate(rendered):
+                    r, t = item["r"], item["t"]
+                    mask_full = item["mask"]
+                    # visible = closest surface at this pixel belongs to this instance
+                    mask_visib = mask_full & (nearest == item_i)
+                    if mask_visib.sum() < 30:
+                        continue
+                    out_i = len(gts)
+                    full_depth = np.where(mask_visib, item["depth"], 0.0) / 1000.0
                     xyz_map = np.zeros((h, w, 3), np.float32)
                     xyz_map[..., 0] = (xx - k[0, 2]) / k[0, 0] * full_depth
                     xyz_map[..., 1] = (yy - k[1, 2]) / k[1, 1] * full_depth
                     xyz_map[..., 2] = full_depth
-                    xyz_map[~mask] = 0.0
-                    ys0, xs0 = np.nonzero(mask)
+                    ys0, xs0 = np.nonzero(mask_visib)
                     y0, y1b = int(ys0.min()), int(ys0.max()) + 1
                     x0, x1b = int(xs0.min()), int(xs0.max()) + 1
-                    xyz_dir = scene_root / "xyz_crop" / f"{scene_id:06d}"
-                    xyz_dir.mkdir(parents=True, exist_ok=True)
                     with (xyz_dir / f"{im_id:06d}_{out_i:06d}-xyz.pkl").open("wb") as handle:
                         pickle.dump({"xyxy": [x0, y0, x1b - 1, y1b - 1], "xyz_crop": xyz_map[y0:y1b, x0:x1b]}, handle)
-                    cv2.imwrite(str(scene_dir / "mask" / f"{im_id:06d}_{out_i:06d}.png"), (mask * 255).astype(np.uint8))
-                    cv2.imwrite(str(scene_dir / "mask_visib" / f"{im_id:06d}_{out_i:06d}.png"), (mask * 255).astype(np.uint8))
-                    ys, xs = np.nonzero(mask)
-                    bbox = [int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)]
+                    cv2.imwrite(str(scene_dir / "mask" / f"{im_id:06d}_{out_i:06d}.png"), (mask_full * 255).astype(np.uint8))
+                    cv2.imwrite(str(scene_dir / "mask_visib" / f"{im_id:06d}_{out_i:06d}.png"), (mask_visib * 255).astype(np.uint8))
+                    ys, xs = np.nonzero(mask_visib)
+                    bbox_visib = [int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)]
+                    ys, xs = np.nonzero(mask_full)
+                    bbox_obj = [int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)]
                     gts.append({"obj_id": OBJ_ID, "cam_R_m2c": r.reshape(-1).tolist(), "cam_t_m2c": t.tolist()})
-                    infos.append({"bbox_obj": bbox, "bbox_visib": bbox, "px_count_all": int(mask.sum()),
-                                  "px_count_valid": int(mask.sum()), "px_count_visib": int(mask.sum()),
-                                  "visib_fract": float(obj["visible_fraction"])})
+                    infos.append({"bbox_obj": bbox_obj, "bbox_visib": bbox_visib,
+                                  "px_count_all": int(mask_full.sum()),
+                                  "px_count_valid": int(mask_visib.sum()),
+                                  "px_count_visib": int(mask_visib.sum()),
+                                  "visib_fract": float(mask_visib.sum()) / float(max(1, mask_full.sum()))})
                 if not gts:
                     continue
                 depth_mm = np.where(np.isfinite(depth_total), depth_total, 0)
