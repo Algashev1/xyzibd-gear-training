@@ -1,4 +1,4 @@
-classes,frames,throughput_fps,median_ms,p95_ms,share_le_40ms,frames_with_pose,frames_with_pose_pct,instances,solved_instances,solved_instance_pct
-1,980,10.3,72.3,169.43,25.5,924,94.3,7096,7096,100.0
-5,980,12.8,72.05,167.56,25.2,924,94.3,7096,7096,100.0
-15,980,12.8,70.82,167.93,24.8,924,94.3,7096,7096,100.0
+config,frames,throughput_fps,median_ms,p95_ms,share_le_40ms,frames_with_pose,frames_with_pose_pct,instances,solved_instances,solved_instance_pct
+classes_1,980,9.1,82.75,197.72,20.1,891,90.9,7096,4901,69.1
+classes_5,980,10.9,81.56,196.35,20.0,891,90.9,7096,4901,69.1
+classes_15,980,10.9,83.23,198.34,19.7,891,90.9,7096,4901,69.1

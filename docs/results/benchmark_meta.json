@@ -1,0 +1,33 @@
+{
+ "config": {
+  "classes": [
+   1,
+   5,
+   15
+  ],
+  "solver": "note",
+  "conf": 0.2,
+  "margin": 0.1,
+  "warmup": 20,
+  "imgsz_detector": 640,
+  "imgsz_pose": 256,
+  "batch": 1,
+  "frames": 1000
+ },
+ "weights": {
+  "detect_yolo11s_parts15_v2_best.pt": {
+   "sha256": "8a268fd85af8473bedfb6834d9af220787b5f4b3eed4e20f58a8af36fe2b9560",
+   "bytes": 19160538
+  },
+  "pose_yolo11m_v3scratch_best.pt": {
+   "sha256": "532e8aadd398d971f83b1835c41b8c04482988bb20de85f5b838e1276f76e746",
+   "bytes": 42208218
+  }
+ },
+ "gpu": "NVIDIA GeForce RTX 3060 Ti",
+ "torch": "2.11.0+cu128",
+ "cuda": "12.8",
+ "python": "3.13.9",
+ "platform": "Windows-11-10.0.26300-SP0",
+ "git_commit": "unknown"
+}
