@@ -33,6 +33,8 @@ SOLVER = dict(
     WARMUP_ITERS=1000,
 )
 
+DATALOADER = dict(ASPECT_RATIO_GROUPING=False)
+
 DATASETS = dict(
     TRAIN=("xyzibd_train",),
     TEST=("xyzibd_test",),
