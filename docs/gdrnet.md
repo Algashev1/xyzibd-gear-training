@@ -111,3 +111,19 @@ egion_out_dim > 2), SOLVER.TOTAL_EPOCHS=20.
 (output/xyzibd_full), 161 340 итераций, ETA ~6:50 (финиш около 14:10).
 Стартовый total loss 31 (выше прежнего — цели стали корректными), loss_coor_z 16.6,
 loss_z 0.99.
+
+## Как воспроизвести
+
+1. Конвертация (Windows, `.venv`): `python tools/make_bop_xyzibd.py --limit 0`.
+2. fps-точки (WSL, env `gdrn`): скрипт `docs/gdrnet_patch/make_fps_points.sh`.
+3. Обучение (WSL, env `gdrn`): `python core/gdrn_modeling/main_gdrn.py --config-file
+   configs/gdrn/xyzibd/a6_cPnP_xyzibd.py --num-gpus 1 --opts OUTPUT_DIR=output/xyzibd_full`.
+4. Тест движок выполняет сам после обучения, предсказания пишутся в
+   `output/xyzibd_full/inference_/xyzibd_test/`.
+5. Метрики против BOP-эталона (Windows, `.venv`):
+   `python tools/eval_gdrnet_predictions.py --preds <путь к *_preds.pkl>`.
+
+Патчи, без которых сборка не работает на современном стеке, лежат в `docs/gdrnet_patch/`
+(`ref/xyzibd.py`, адаптер датасета, конфиг, а также изменённые `dataset_factory.py` и
+`engine.py`). Ограничения среды: `NUM_WORKERS=2` — при 4 воркерах загрузчик отдаёт мусорные
+индексы; `ASPECT_RATIO_GROUPING=False`.
