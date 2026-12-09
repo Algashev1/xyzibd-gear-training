@@ -1,0 +1,4 @@
+comparison,base,modified,frames_paired,strict_frames,strict_wins,strict_ties,strict_losses,strict_share_wins_pct,zero_fill_frames,zero_fill_wins,zero_fill_ties,zero_fill_losses,zero_fill_share_wins_pct,note
+solver: RANSAC vs weighted LM (reconstruction),RANSAC,weighted LM,800,743,242,271,230,32.6,800,243,327,230,30.4,two configurations of our solver on the same 800 frames
+ours vs MegaPose,MegaPose,ours,800,744,472,4,268,63.4,800,472,7,321,59.0,published pairwise table 4.21 (contour IoU)
+cascade vs ResNet-18 baseline,baseline,cascade,744,744,363,54,327,48.8,744,363,54,327,48.8,3D IoU from docs/results/bbox3d_comparison.csv
