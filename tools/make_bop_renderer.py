@@ -29,9 +29,29 @@ WIDTH, HEIGHT = 640, 480
 
 def scene_to_bop(index, split_dir, scene_dir, model, rng, quality):
     scene, k, tray = prepare_scene(rng, model, WIDTH, HEIGHT)
-    image, instance, amodal = render_scene(scene, model, tray)
-    noise = rng.normal(0, rng.uniform(0.6, 3.0), image.shape)
-    image = np.clip(image.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+    # per-instance albedo jitter so flat part colours do not repeat across the dataset
+    jittered = []
+    for entry in scene:
+        r0, t0, vertices0, uv0, lo0, hi0, colors0 = entry
+        gain = float(rng.uniform(0.80, 1.20))
+        offset = float(rng.uniform(-14, 14))
+        colors_new = np.clip(colors0.astype(np.float32) * gain + offset, 0, 255).astype(np.uint8)
+        jittered.append((r0, t0, vertices0, uv0, lo0, hi0, colors_new))
+    image, instance, amodal = render_scene(jittered, model, tray)
+    if image.ndim == 2:
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    # per-instance colour tint, so parts are not all neutral grey
+    for idx in range(len(jittered)):
+        mask = instance == idx
+        if not mask.any():
+            continue
+        tint = rng.uniform(0.9, 1.1, size=(3,))
+        image[mask] = np.clip(image[mask].astype(np.float32) * tint, 0, 255).astype(np.uint8)
+    if rng.random() < 0.6:
+        image = cv2.GaussianBlur(image, (0, 0), rng.uniform(0.35, 1.05))
+    image = np.clip(image.astype(np.float32) * rng.uniform(0.92, 1.08) + rng.uniform(-8, 8), 0, 255)
+    noise = rng.normal(0, rng.uniform(0.8, 3.2), image.shape)
+    image = np.clip(image + noise, 0, 255).astype(np.uint8)
     cv2.imwrite(str(scene_dir / "rgb" / "000001.png"), image, [cv2.IMWRITE_PNG_COMPRESSION, 3])
 
     xyz_dir = split_dir / "xyz_crop" / scene_dir.name
