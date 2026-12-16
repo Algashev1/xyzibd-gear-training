@@ -77,3 +77,9 @@ AP табл. 3 — 85,17 %, KP5 real — 711 точных поз с детект
 - Метрики: docs/results/round2_metrics.json, docs/results/table3_round2.csv
 - Скрипты: 	ools/train_kp5_run.py, 	ools/train_detector_run.py, 	ools/kp5_real_improved.py,
   	ools/infer_pipeline.py и др.
+
+## Раунд 3 (декабрь 2026)
+
+Детектор при 960 px и пороги классов подняли KP5 real до 776 точных поз с детектором (табл. 3 — 85,17 %).
+Подробности, отрицательные результаты (втулка, рым-болт 320 px) и итоговая конфигурация —
+[docs/round3/README.md](docs/round3/README.md).

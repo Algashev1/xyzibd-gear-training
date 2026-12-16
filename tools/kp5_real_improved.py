@@ -289,7 +289,7 @@ def infer_poses(model, image, boxes, spec, camera, diameter, args, oid, gray, de
             if len(data) != len(spec):
                 raise ValueError(f"Model has {len(data)} points, registry has {len(spec)}")
             xy = data[:, :2].astype(float) + [x0, y0]
-            keep = np.isfinite(data).all(axis=1) & (data[:, 2] >= args.kp_conf)
+            keep = np.isfinite(data).all(axis=1) & (data[:, 2] >= args.kp_conf_map.get(oid, args.kp_conf))
             if keep.sum() < 4:
                 continue
             if points is None:
@@ -345,10 +345,12 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--threads", type=int, default=3)
     parser.add_argument("--det-imgsz", type=int, default=512)
+    parser.add_argument("--det-imgsz-map", default="", help="per-class detector input size, e.g. 2=960,4=960,16=960")
     parser.add_argument("--det-conf", type=float, default=0.25)
     parser.add_argument("--conf-map", default="", help="per-class detector thresholds, e.g. 16=0.05,17=0.05")
     parser.add_argument("--kp-imgsz", type=int, default=256)
     parser.add_argument("--kp-imgsz-map", default="", help="per-class keypoint input size, e.g. 4=320")
+    parser.add_argument("--kp-conf-map", default="", help="per-class keypoint confidence, e.g. 17=0.5")
     parser.add_argument("--weights2", type=Path, help="second detector directory (detect_*.pt + kp5/)")
     parser.add_argument("--det2-imgsz", type=int, default=512)
     parser.add_argument("--classes2", type=int, nargs="*", default=[], help="part ids that use the second detector")
@@ -387,6 +389,11 @@ def main():
     conf_map = {int(pair.split("=")[0]): float(pair.split("=")[1]) for pair in args.conf_map.split(",") if pair}
     args.kp_imgsz_map = {int(pair.split("=")[0]): int(pair.split("=")[1])
                          for pair in args.kp_imgsz_map.split(",") if pair}
+    args.kp_conf_map = {int(pair.split("=")[0]): float(pair.split("=")[1])
+                        for pair in args.kp_conf_map.split(",") if pair}
+    det_imgsz_map = {int(pair.split("=")[0]): int(pair.split("=")[1])
+                     for pair in args.det_imgsz_map.split(",") if pair}
+    det_sizes = {det_imgsz_map.get(oid, args.det_imgsz) for oid in PARTS}
     detector_conf = min([args.det_conf, *conf_map.values()]) if conf_map else args.det_conf
     extra_detectors = {}
     extra_paths = []
@@ -437,8 +444,10 @@ def main():
             if image is None:
                 raise ValueError(f"Cannot read {frame}")
             gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-            boxes = detector.predict(image, imgsz=args.det_imgsz, conf=detector_conf, device=args.device,
-                                     augment=args.det_augment, verbose=False)[0].boxes
+            boxes_by_size = {
+                size: detector.predict(image, imgsz=size, conf=detector_conf, device=args.device,
+                                       augment=args.det_augment, verbose=False)[0].boxes
+                for size in det_sizes}
             boxes2 = (detector2.predict(image, imgsz=args.det2_imgsz, conf=detector_conf, device=args.device,
                                         verbose=False)[0].boxes
                       if detector2 is not None and classes2 else None)
@@ -456,7 +465,7 @@ def main():
                 elif boxes2 is not None and oid in classes2:
                     source, class_index = boxes2, classes[oid]
                 else:
-                    source, class_index = boxes, classes[oid]
+                    source, class_index = boxes_by_size[det_imgsz_map.get(oid, args.det_imgsz)], classes[oid]
                 accepted = (source.cls.cpu().numpy().astype(int) == class_index) & (
                     source.conf.cpu().numpy() >= conf_map.get(oid, args.det_conf))
                 pred = source.xyxy.cpu().numpy()[accepted]
