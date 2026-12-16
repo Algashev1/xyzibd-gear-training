@@ -37,6 +37,7 @@
 /runs_depth_v4/
 /runs_depth_control/
 /qa/
+/work/
 /.tmp/
 __pycache__/
 *.py[cod]
