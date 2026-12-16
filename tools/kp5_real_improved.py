@@ -271,7 +271,7 @@ def pick_detection(result, target_box, offset, mode):
     return int(np.argmax([box_iou(b, target) for b in boxes]))
 
 
-def infer_poses(model, image, boxes, spec, camera, diameter, args, oid, gray, depth_net, part_depth=None):
+def infer_poses(models, image, boxes, spec, camera, diameter, args, oid, gray, depth_net, part_depth=None):
     bounds = [crop_bounds(box, image.shape) for box in boxes]
     points = None if any("contour" in p for p in spec) else np.array([p["xyz"] for p in spec])
     estimates = {}
@@ -279,15 +279,28 @@ def infer_poses(model, image, boxes, spec, camera, diameter, args, oid, gray, de
     for offset in range(0, len(valid), 16):
         batch = valid[offset:offset + 16]
         crops = [image[y0:y1, x0:x1] for _, (x0, y0, x1, y1) in batch]
-        predictions = model.predict(crops, imgsz=args.kp_imgsz_map.get(oid, args.kp_imgsz), conf=0.25,
-                                    device=args.device, verbose=False)
-        for (index, (x0, y0, _, _)), result in zip(batch, predictions):
-            if result.keypoints is None or not len(result.keypoints.data):
+        per_model = [model.predict(crops, imgsz=imgsz, conf=0.25, device=args.device, verbose=False)
+                     for model, imgsz in models]
+        for position, (index, (x0, y0, _, _)) in enumerate(batch):
+            datas = []
+            for results in per_model:
+                result = results[position]
+                if result.keypoints is None or not len(result.keypoints.data):
+                    continue
+                k = pick_detection(result, boxes[index], np.array([x0, y0], float), args.select)
+                data = result.keypoints.data[k].cpu().numpy()
+                if len(data) != len(spec):
+                    raise ValueError(f"Model has {len(data)} points, registry has {len(spec)}")
+                datas.append(data)
+            if not datas:
                 continue
-            k = pick_detection(result, boxes[index], np.array([x0, y0], float), args.select)
-            data = result.keypoints.data[k].cpu().numpy()
-            if len(data) != len(spec):
-                raise ValueError(f"Model has {len(data)} points, registry has {len(spec)}")
+            if len(datas) == 1:
+                data = datas[0]
+            else:
+                stack = np.stack(datas)
+                weights = np.clip(stack[:, :, 2], 0, None) ** 2 + 1e-6
+                xy = (stack[:, :, :2] * weights[:, :, None]).sum(axis=0) / weights.sum(axis=0)[:, None]
+                data = np.column_stack([xy, stack[:, :, 2].mean(axis=0)])
             xy = data[:, :2].astype(float) + [x0, y0]
             keep = np.isfinite(data).all(axis=1) & (data[:, 2] >= args.kp_conf_map.get(oid, args.kp_conf))
             if keep.sum() < 4:
@@ -351,6 +364,8 @@ def main():
     parser.add_argument("--kp-imgsz", type=int, default=256)
     parser.add_argument("--kp-imgsz-map", default="", help="per-class keypoint input size, e.g. 4=320")
     parser.add_argument("--kp-conf-map", default="", help="per-class keypoint confidence, e.g. 17=0.5")
+    parser.add_argument("--ensemble-map", default="",
+                        help="extra keypoint models for a class, e.g. 4=weights.pt@256,8=weights.pt@320")
     parser.add_argument("--weights2", type=Path, help="second detector directory (detect_*.pt + kp5/)")
     parser.add_argument("--det2-imgsz", type=int, default=512)
     parser.add_argument("--classes2", type=int, nargs="*", default=[], help="part ids that use the second detector")
@@ -411,6 +426,14 @@ def main():
         keypoint_dir = args.weights
     weights = {oid: keypoint_dir / f"obj_{oid:06d}_y11s_best.pt" for oid in PARTS}
     pose_models = {oid: YOLO(path) for oid, path in weights.items()}
+    models_by_part = {oid: [(pose_models[oid], args.kp_imgsz_map.get(oid, args.kp_imgsz))]
+                      for oid in PARTS}
+    ensemble_paths = []
+    for spec in [s for s in args.ensemble_map.split(",") if s]:
+        oid_s, rest = spec.split("=", 1)
+        path_s, imgsz_s = rest.rsplit("@", 1)
+        models_by_part[int(oid_s)].append((YOLO(path_s), int(imgsz_s)))
+        ensemble_paths.append(Path(path_s))
     depth_net = load_depth(args.depth_weights) if (args.depth_weights and args.fuse != "none") else None
     part_depth = {}
     if args.part_depth is not None:
@@ -480,7 +503,7 @@ def main():
                 for mode, roi, mapping in (("detector", pred, matched),
                                            ("reference", gt, dict(enumerate(range(len(gt)))))):
                     indices = sorted(set(mapping.values()))
-                    estimates = infer_poses(pose_models[oid], image, roi[indices], spec, camera,
+                    estimates = infer_poses(models_by_part[oid], image, roi[indices], spec, camera,
                                             symmetry["diameter"], args, oid, gray, depth_net, part_depth)
                     by_index = {indices[i]: pose for i, pose in estimates.items()}
                     for j, (instance_id, truth, meta) in enumerate(targets):
@@ -500,7 +523,7 @@ def main():
     extra = [args.weights2 / "detect_yolo11s_parts15_v2_best.pt"] if args.weights2 is not None else []
     part_depth_paths = list(part_depth.keys()) and [args.part_depth / f"obj_{oid:06d}" / "best.pt" for oid in part_depth]
     for path in [detector_path, *extra, *extra_paths, *weights.values(), args.keypoints, *depth_paths,
-                 *(part_depth_paths or [])]:
+                 *(part_depth_paths or []), *ensemble_paths]:
         if path is not None:
             with path.open("rb") as file:
                 provenance[path.name] = hashlib.file_digest(file, "sha256").hexdigest()
