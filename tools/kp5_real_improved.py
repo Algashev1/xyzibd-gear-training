@@ -276,11 +276,14 @@ def infer_poses(models, image, boxes, spec, camera, diameter, args, oid, gray, d
     points = None if any("contour" in p for p in spec) else np.array([p["xyz"] for p in spec])
     estimates = {}
     valid = [(i, box) for i, box in enumerate(bounds) if min(box[2] - box[0], box[3] - box[1]) >= 8]
+    refine = oid in args.refine_parts and bool(models)
+    model0, imgsz0 = models[0] if models else (None, None)
     for offset in range(0, len(valid), 16):
         batch = valid[offset:offset + 16]
         crops = [image[y0:y1, x0:x1] for _, (x0, y0, x1, y1) in batch]
         per_model = [model.predict(crops, imgsz=imgsz, conf=0.25, device=args.device, verbose=False)
                      for model, imgsz in models]
+        states = []
         for position, (index, (x0, y0, _, _)) in enumerate(batch):
             datas = []
             for results in per_model:
@@ -293,6 +296,7 @@ def infer_poses(models, image, boxes, spec, camera, diameter, args, oid, gray, d
                     raise ValueError(f"Model has {len(data)} points, registry has {len(spec)}")
                 datas.append(data)
             if not datas:
+                states.append(None)
                 continue
             if len(datas) == 1:
                 data = datas[0]
@@ -304,7 +308,39 @@ def infer_poses(models, image, boxes, spec, camera, diameter, args, oid, gray, d
             xy = data[:, :2].astype(float) + [x0, y0]
             keep = np.isfinite(data).all(axis=1) & (data[:, 2] >= args.kp_conf_map.get(oid, args.kp_conf))
             if keep.sum() < 4:
+                states.append(None)
                 continue
+            states.append([index, x0, y0, data, xy, keep])
+        if refine:
+            for _ in range(args.refine_iterations):
+                items = [(n, s) for n, s in enumerate(states) if s is not None]
+                if not items:
+                    break
+                crops2, offsets = [], []
+                for n, s in items:
+                    kp = s[4][s[5]]
+                    new_box = (kp[:, 0].min(), kp[:, 1].min(), kp[:, 0].max(), kp[:, 1].max())
+                    nx0, ny0, nx1, ny1 = crop_bounds(new_box, image.shape)
+                    crops2.append(image[ny0:ny1, nx0:nx1])
+                    offsets.append((n, nx0, ny0, new_box))
+                results = model0.predict(crops2, imgsz=imgsz0, conf=0.25, device=args.device, verbose=False)
+                for result, (n, nx0, ny0, new_box) in zip(results, offsets, strict=True):
+                    if result.keypoints is None or not len(result.keypoints.data):
+                        continue
+                    k = pick_detection(result, new_box, np.array([nx0, ny0], float), args.select)
+                    data2 = result.keypoints.data[k].cpu().numpy()
+                    if len(data2) != len(spec):
+                        continue
+                    xy2 = data2[:, :2].astype(float) + [nx0, ny0]
+                    keep2 = np.isfinite(data2).all(axis=1) & (
+                        data2[:, 2] >= args.kp_conf_map.get(oid, args.kp_conf))
+                    if keep2.sum() < 4:
+                        continue
+                    states[n] = [states[n][0], nx0, ny0, data2, xy2, keep2]
+        for state in states:
+            if state is None:
+                continue
+            index, x0, y0, data, xy, keep = state
             if points is None:
                 subset = [p for p, use in zip(spec, keep) if use]
                 pose = solve_axial(subset, xy[keep], camera, diameter)
@@ -366,6 +402,10 @@ def main():
     parser.add_argument("--kp-conf-map", default="", help="per-class keypoint confidence, e.g. 17=0.5")
     parser.add_argument("--ensemble-map", default="",
                         help="extra keypoint models for a class, e.g. 4=weights.pt@256,8=weights.pt@320")
+    parser.add_argument("--refine-map", default="",
+                        help="classes whose crop is re-cut from the first-pass keypoint bbox, e.g. 16=1")
+    parser.add_argument("--refine-iterations", type=int, default=1,
+                        help="number of batched keypoint-bbox re-crop iterations")
     parser.add_argument("--weights2", type=Path, help="second detector directory (detect_*.pt + kp5/)")
     parser.add_argument("--det2-imgsz", type=int, default=512)
     parser.add_argument("--classes2", type=int, nargs="*", default=[], help="part ids that use the second detector")
@@ -406,6 +446,7 @@ def main():
                          for pair in args.kp_imgsz_map.split(",") if pair}
     args.kp_conf_map = {int(pair.split("=")[0]): float(pair.split("=")[1])
                         for pair in args.kp_conf_map.split(",") if pair}
+    args.refine_parts = {int(pair.split("=")[0]) for pair in args.refine_map.split(",") if pair}
     det_imgsz_map = {int(pair.split("=")[0]): int(pair.split("=")[1])
                      for pair in args.det_imgsz_map.split(",") if pair}
     det_sizes = {det_imgsz_map.get(oid, args.det_imgsz) for oid in PARTS}

@@ -101,3 +101,8 @@ AP табл. 3 — 85,17 %, KP5 real — 711 точных поз с детект
 11m-pose для рым-болта и шаровара поднял KP5 real до 796 / 764 точных (было 776 / 737).
 Табл. 3 — 85,17 %. Подробности — [docs/round6/REPORT_ROUND6.md](docs/round6/REPORT_ROUND6.md),
 геометрия для втулки — [docs/round6/REPORT_GEOMETRY.md](docs/round6/REPORT_GEOMETRY.md).
+
+## Раунд 7 (декабрь 2026)
+
+Уточнение кропа для шаровара подняло KP5 real до 810 / 770 точных (было 796 / 764). Табл. 3 — 85,17 %.
+Подробности — [docs/round7/REPORT_ROUND7.md](docs/round7/REPORT_ROUND7.md).
